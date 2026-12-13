@@ -38,8 +38,8 @@ const startServer = async () => {
   try {
     await connectDB();
 
-    app.listen(PORT, () => {
-      console.log(`QFLOW server running on http://localhost:${PORT}`);
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`QFLOW server running on port ${PORT}`);
     });
   } catch (error) {
     console.error("Server startup failed:", error);
