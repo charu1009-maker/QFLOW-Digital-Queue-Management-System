@@ -3,7 +3,7 @@ const router = express.Router();
 const Token = require("../models/Token");
 const Queue = require("../models/Queue");
 const sendEmail = require("../utils/email");
-
+const { requireAuth, requireRole } = require("../middleware/auth");
 const DAILY_TOKEN_LIMIT = 100;
 
 // Get today's date range in Indian Standard Time (IST)
@@ -257,7 +257,8 @@ router.get("/track/:tokenNumber", async (req, res) => {
     });
   }
 });
-
+// Protect all staff routes
+router.use("/staff", requireAuth, requireRole("staff"));
 // Get all tokens and queue status for Staff Dashboard
 router.get("/staff/queue", async (req, res) => {
   try {

@@ -1,4 +1,17 @@
-const API_URL = "http://localhost:5000/api";
+const API_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api"
+).replace(/\/$/, "");
+
+// Common API response handler
+const handleResponse = async (response) => {
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.message || "Something went wrong");
+  }
+
+  return data;
+};
 
 // Generate a new token
 export const generateToken = async (citizenData) => {
@@ -10,13 +23,7 @@ export const generateToken = async (citizenData) => {
     body: JSON.stringify(citizenData),
   });
 
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.message || "Token generation failed");
-  }
-
-  return data;
+  return handleResponse(response);
 };
 
 // Track an existing token
@@ -25,14 +32,10 @@ export const trackToken = async (tokenNumber) => {
     `${API_URL}/tokens/track/${encodeURIComponent(tokenNumber)}`,
   );
 
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.message || "Token tracking failed");
-  }
-
-  return data;
+  return handleResponse(response);
 };
+
+// Cancel a waiting token
 export const cancelToken = async (tokenNumber) => {
   const response = await fetch(
     `${API_URL}/tokens/cancel/${encodeURIComponent(tokenNumber)}`,
@@ -41,11 +44,5 @@ export const cancelToken = async (tokenNumber) => {
     },
   );
 
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.message || "Token cancellation failed");
-  }
-
-  return data;
+  return handleResponse(response);
 };

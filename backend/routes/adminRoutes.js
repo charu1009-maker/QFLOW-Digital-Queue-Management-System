@@ -1,6 +1,19 @@
 const express = require("express");
 const router = express.Router();
+// Protect admin APIs while keeping public department/service reads
+router.use((req, res, next) => {
+  const isPublicRead =
+    req.method === "GET" && ["/departments", "/services"].includes(req.path);
 
+  if (isPublicRead) {
+    return next();
+  }
+
+  requireAuth(req, res, () => {
+    requireRole("admin")(req, res, next);
+  });
+});
+const { requireAuth, requireRole } = require("../middleware/auth");
 const Token = require("../models/Token");
 const Queue = require("../models/Queue");
 const Department = require("../models/Department");

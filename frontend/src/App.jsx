@@ -27,6 +27,10 @@ import {
   Zap,
 } from "lucide-react";
 
+const API_BASE = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api"
+).replace(/\/$/, "");
+
 const services = [
   {
     number: "01",
@@ -98,10 +102,9 @@ const getList = (payload, key) => {
   return [];
 };
 
-function HomePage() {
+function HomePage({ onOpenLogin }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // Token tracking states
   const [trackToken, setTrackToken] = useState("");
   const [trackResult, setTrackResult] = useState(null);
   const [trackError, setTrackError] = useState("");
@@ -109,7 +112,6 @@ function HomePage() {
   const [cancelLoading, setCancelLoading] = useState(false);
   const [cancelMessage, setCancelMessage] = useState("");
 
-  // Token generation states
   const [citizenData, setCitizenData] = useState({
     citizenName: "",
     mobileNumber: "",
@@ -122,13 +124,11 @@ function HomePage() {
   const [generateError, setGenerateError] = useState("");
   const [generateLoading, setGenerateLoading] = useState(false);
 
-  // Dynamic Admin department and service catalog
   const [departmentList, setDepartmentList] = useState([]);
   const [serviceList, setServiceList] = useState([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
 
-  // Load departments and services from backend
   useEffect(() => {
     let isMounted = true;
 
@@ -138,8 +138,8 @@ function HomePage() {
         setCatalogError("");
 
         const [departmentResponse, serviceResponse] = await Promise.all([
-          fetch("http://localhost:5000/api/admin/departments"),
-          fetch("http://localhost:5000/api/admin/services"),
+          fetch(`${API_BASE}/admin/departments`),
+          fetch(`${API_BASE}/admin/services`),
         ]);
 
         if (!departmentResponse.ok || !serviceResponse.ok) {
@@ -207,7 +207,6 @@ function HomePage() {
     setMenuOpen(false);
   };
 
-  // Track an existing token
   const handleTrack = async (event) => {
     event.preventDefault();
 
@@ -237,7 +236,6 @@ function HomePage() {
     }
   };
 
-  // Cancel a waiting token
   const handleCancelToken = async () => {
     if (!trackResult?.tokenNumber || trackResult.status !== "Waiting") {
       return;
@@ -268,7 +266,6 @@ function HomePage() {
     }
   };
 
-  // Automatically refresh token details every 10 seconds
   useEffect(() => {
     if (!trackResult?.tokenNumber) return;
 
@@ -295,7 +292,6 @@ function HomePage() {
     };
   }, [trackResult?.tokenNumber]);
 
-  // Generate a new token
   const handleGenerateToken = async (event) => {
     event.preventDefault();
 
@@ -375,7 +371,7 @@ function HomePage() {
             </div>
           </a>
 
-          <div className="hidden items-center gap-9 md:flex">
+          <div className="hidden items-center gap-7 md:flex">
             <a href="#home" className="nav-link">
               Home
             </a>
@@ -393,17 +389,31 @@ function HomePage() {
           <div className="hidden items-center gap-3 md:flex">
             <a
               href="#track"
-              className="rounded-full px-5 py-3 text-sm font-medium text-white transition hover:text-[#20B99A]"
+              className="rounded-full px-4 py-3 text-sm font-medium text-white transition hover:text-[#20B99A]"
             >
               Track token
             </a>
 
             <button
               onClick={scrollToServices}
-              className="rounded-full bg-[#20B99A] px-6 py-3 text-sm font-bold text-[#092B25] transition hover:-translate-y-1 hover:bg-[#43D6B6]"
+              className="rounded-full bg-[#20B99A] px-5 py-3 text-sm font-bold text-[#092B25] transition hover:-translate-y-1 hover:bg-[#43D6B6]"
             >
               Book a token
               <ArrowUpRight className="ml-1 inline" size={16} />
+            </button>
+
+            <button
+              onClick={() => onOpenLogin("staff")}
+              className="rounded-full border border-white/25 px-4 py-3 text-sm font-semibold text-white transition hover:border-[#20B99A] hover:text-[#20B99A]"
+            >
+              Staff Login
+            </button>
+
+            <button
+              onClick={() => onOpenLogin("admin")}
+              className="rounded-full bg-[#20B99A] px-4 py-3 text-sm font-bold text-[#092B25] transition hover:bg-[#43D6B6]"
+            >
+              Admin Login
             </button>
           </div>
 
@@ -446,6 +456,26 @@ function HomePage() {
                   className="rounded-full bg-[#20B99A] px-5 py-3 font-bold text-[#092B25]"
                 >
                   Book a token
+                </button>
+
+                <button
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenLogin("staff");
+                  }}
+                  className="rounded-full border border-white/25 px-5 py-3 text-left font-semibold text-white hover:border-[#20B99A] hover:text-[#20B99A]"
+                >
+                  Staff Login
+                </button>
+
+                <button
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenLogin("admin");
+                  }}
+                  className="rounded-full bg-[#20B99A] px-5 py-3 text-left font-bold text-[#092B25]"
+                >
+                  Admin Login
                 </button>
               </div>
             </motion.div>
@@ -553,7 +583,6 @@ function HomePage() {
 
                 <div className="mt-8 rounded-2xl bg-[#101D2D] p-6">
                   <p className="text-xs text-slate-400">SAMPLE TOKEN NUMBER</p>
-
                   <div className="mt-2 flex items-end justify-between">
                     <h4 className="text-4xl font-extrabold tracking-tight text-white md:text-5xl">
                       GOV-024
@@ -571,7 +600,6 @@ function HomePage() {
                         Estimated wait
                       </p>
                     </div>
-
                     <div className="rounded-xl bg-[#20354A] p-4">
                       <Users className="text-[#20B99A]" size={20} />
                       <p className="mt-3 text-2xl font-bold">04</p>
@@ -587,7 +615,6 @@ function HomePage() {
                     <span className="font-semibold">Queue progress</span>
                     <span className="text-[#55DCC0]">Sample: 68%</span>
                   </div>
-
                   <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#33465A]">
                     <motion.div
                       initial={{ width: 0 }}
@@ -646,7 +673,6 @@ function HomePage() {
                   the queue without standing in line.
                 </p>
               </div>
-
               <button
                 type="button"
                 onClick={scrollToServices}
@@ -659,17 +685,13 @@ function HomePage() {
             <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {services.map((service, index) => {
                 const Icon = service.icon;
-
                 return (
                   <motion.article
                     key={service.number}
                     initial={{ opacity: 0, y: 25 }}
                     whileInView={{ opacity: 1, y: 0 }}
                     viewport={{ once: true, amount: 0.2 }}
-                    transition={{
-                      duration: 0.5,
-                      delay: index * 0.1,
-                    }}
+                    transition={{ duration: 0.5, delay: index * 0.1 }}
                     className="service-card group rounded-3xl border border-slate-200 bg-white p-7 transition duration-300 hover:-translate-y-2 hover:border-[#20B99A]/50 hover:shadow-xl"
                   >
                     <div className="flex items-center justify-between">
@@ -680,17 +702,13 @@ function HomePage() {
                         {service.number}
                       </span>
                     </div>
-
                     <p className="mt-8 text-[10px] font-bold tracking-[0.13em] text-[#159C83]">
                       {service.tag}
                     </p>
-
                     <h3 className="mt-3 text-xl font-bold">{service.title}</h3>
-
                     <p className="mt-4 min-h-[72px] text-sm leading-6 text-slate-500">
                       {service.description}
                     </p>
-
                     <button
                       type="button"
                       onClick={scrollToServices}
@@ -786,10 +804,7 @@ function HomePage() {
                     type="email"
                     value={citizenData.email}
                     onChange={(e) =>
-                      setCitizenData({
-                        ...citizenData,
-                        email: e.target.value,
-                      })
+                      setCitizenData({ ...citizenData, email: e.target.value })
                     }
                     placeholder="Enter your email address"
                     className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-[#20B99A]"
@@ -823,7 +838,6 @@ function HomePage() {
                         ? "Loading departments..."
                         : "Select a department"}
                     </option>
-
                     {departmentList.map((department) => (
                       <option key={department._id} value={department.name}>
                         {department.name}
@@ -859,7 +873,6 @@ function HomePage() {
                           ? "No services available"
                           : "Select a service"}
                     </option>
-
                     {filteredServices.map((service) => (
                       <option key={service._id} value={service.name}>
                         {service.name}
@@ -905,11 +918,9 @@ function HomePage() {
                     <CheckCircle2 size={22} />
                     <p className="font-bold">Token generated successfully!</p>
                   </div>
-
                   <h3 className="mt-4 break-all text-3xl font-extrabold text-[#159C83]">
                     {generatedToken.tokenNumber}
                   </h3>
-
                   <p className="mt-3 text-sm text-slate-600">
                     Citizen: {generatedToken.citizenName}
                   </p>
@@ -925,15 +936,14 @@ function HomePage() {
                   <p className="mt-1 text-sm text-slate-600">
                     Estimated wait: {generatedToken.estimatedWaitTime} minutes
                   </p>
-
                   <button
                     type="button"
                     onClick={() => {
                       setTrackToken(generatedToken.tokenNumber);
                       setTrackResult(generatedToken);
-                      document.getElementById("track")?.scrollIntoView({
-                        behavior: "smooth",
-                      });
+                      document
+                        .getElementById("track")
+                        ?.scrollIntoView({ behavior: "smooth" });
                     }}
                     className="mt-5 rounded-xl bg-[#159C83] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#117D6B]"
                   >
@@ -967,7 +977,6 @@ function HomePage() {
             <div className="mt-16 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
               {steps.map((step, index) => {
                 const Icon = step.icon;
-
                 return (
                   <motion.div
                     key={step.number}
@@ -985,12 +994,10 @@ function HomePage() {
                         {step.number}
                       </span>
                     </div>
-
                     <h3 className="mt-7 text-lg font-bold">{step.title}</h3>
                     <p className="mt-3 text-sm leading-7 text-slate-500">
                       {step.description}
                     </p>
-
                     {index !== 3 && (
                       <ChevronRight
                         className="absolute -right-5 top-6 hidden text-slate-300 lg:block"
@@ -1030,19 +1037,16 @@ function HomePage() {
               <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#20B99A]/10 text-[#20B99A]">
                 <Ticket size={25} />
               </div>
-
               <h3 className="mt-6 text-2xl font-bold">Track your token</h3>
               <p className="mt-2 text-sm text-slate-400">
                 Enter your token number to check your queue.
               </p>
-
               <label
                 htmlFor="token"
                 className="mt-7 block text-sm font-semibold"
               >
                 Token number
               </label>
-
               <input
                 id="token"
                 value={trackToken}
@@ -1051,7 +1055,6 @@ function HomePage() {
                 className="mt-3 w-full rounded-xl border border-white/10 bg-[#101D2D] px-5 py-4 text-white outline-none transition placeholder:text-slate-500 focus:border-[#20B99A]"
                 required
               />
-
               <button
                 type="submit"
                 disabled={trackLoading}
@@ -1074,7 +1077,6 @@ function HomePage() {
                   transition={{ duration: 0.5 }}
                   className="mt-7 overflow-hidden rounded-3xl border border-[#20B99A]/25 bg-[#101D2D] shadow-2xl"
                 >
-                  {/* CARD HEADER */}
                   <div className="flex items-center justify-between border-b border-white/10 px-6 py-5">
                     <div>
                       <p className="text-xs font-semibold tracking-[0.18em] text-slate-400">
@@ -1084,7 +1086,6 @@ function HomePage() {
                         Your token status
                       </h3>
                     </div>
-
                     <div className="flex items-center gap-2 rounded-full border border-[#20B99A]/20 bg-[#20B99A]/10 px-3 py-2">
                       <span className="h-2 w-2 animate-pulse rounded-full bg-[#20B99A]" />
                       <span className="text-[10px] font-bold text-[#55DCC0]">
@@ -1093,7 +1094,6 @@ function HomePage() {
                     </div>
                   </div>
 
-                  {/* TOKEN NUMBER AND STATUS */}
                   <div className="px-6 py-7">
                     <p className="text-xs font-medium tracking-widest text-slate-400">
                       YOUR TOKEN NUMBER
@@ -1101,12 +1101,10 @@ function HomePage() {
                     <h2 className="mt-3 break-all text-4xl font-extrabold tracking-tight text-[#20B99A]">
                       {trackResult.tokenNumber}
                     </h2>
-
                     <div className="mt-5 flex items-center justify-between gap-3">
                       <span className="text-sm text-slate-400">
                         Current status
                       </span>
-
                       <span
                         className={`rounded-full px-4 py-2 text-xs font-bold ${
                           trackResult.status === "Completed"
@@ -1124,12 +1122,10 @@ function HomePage() {
                     </div>
                   </div>
 
-                  {/* SERVICE TIMELINE */}
                   <div className="px-6 pb-6">
                     <p className="mb-5 text-xs font-bold tracking-widest text-slate-400">
                       SERVICE TIMELINE
                     </p>
-
                     <div className="space-y-5">
                       <div className="flex gap-4">
                         <div className="flex flex-col items-center">
@@ -1201,12 +1197,10 @@ function HomePage() {
                     </div>
                   </div>
 
-                  {/* QUEUE PROGRESS */}
                   <div className="px-6 pb-6">
                     <p className="mb-5 text-xs font-bold tracking-widest text-slate-400">
                       QUEUE PROGRESS
                     </p>
-
                     <div className="flex items-center justify-between">
                       {["Waiting", "In Progress", "Completed"].map(
                         (step, index) => {
@@ -1218,7 +1212,6 @@ function HomePage() {
                                 : trackResult.status === "Completed"
                                   ? 2
                                   : -1;
-
                           const active = index <= currentStep;
 
                           return (
@@ -1236,9 +1229,7 @@ function HomePage() {
                                 {index + 1}
                               </div>
                               <p
-                                className={`mt-2 text-[10px] font-semibold ${
-                                  active ? "text-[#55DCC0]" : "text-slate-500"
-                                }`}
+                                className={`mt-2 text-[10px] font-semibold ${active ? "text-[#55DCC0]" : "text-slate-500"}`}
                               >
                                 {step}
                               </p>
@@ -1247,7 +1238,6 @@ function HomePage() {
                         },
                       )}
                     </div>
-
                     {["Skipped", "Cancelled"].includes(trackResult.status) && (
                       <p className="mt-4 text-center text-xs font-semibold text-red-300">
                         This token is {trackResult.status.toLowerCase()}.
@@ -1255,7 +1245,6 @@ function HomePage() {
                     )}
                   </div>
 
-                  {/* QUEUE INFORMATION */}
                   <div className="grid grid-cols-2 gap-3 px-6">
                     <div className="rounded-2xl border border-white/10 bg-[#20354A] p-5">
                       <Users className="text-[#20B99A]" size={23} />
@@ -1266,7 +1255,6 @@ function HomePage() {
                         Queue position
                       </p>
                     </div>
-
                     <div className="rounded-2xl border border-white/10 bg-[#20354A] p-5">
                       <Clock3 className="text-[#20B99A]" size={23} />
                       <p className="mt-4 text-3xl font-extrabold text-white">
@@ -1279,7 +1267,6 @@ function HomePage() {
                     </div>
                   </div>
 
-                  {/* COUNTER NUMBER */}
                   {trackResult.status === "In Progress" && (
                     <div className="px-6 pb-6 pt-5">
                       <div className="flex items-center gap-4 rounded-2xl border border-[#20B99A]/30 bg-[#20B99A]/10 p-5">
@@ -1302,7 +1289,6 @@ function HomePage() {
                     </div>
                   )}
 
-                  {/* CANCEL TOKEN */}
                   {trackResult.status === "Waiting" && (
                     <div className="px-6 pb-6 pt-5">
                       <button
@@ -1322,12 +1308,10 @@ function HomePage() {
                     </div>
                   )}
 
-                  {/* CITIZEN DETAILS */}
                   <div className="mx-6 my-6 rounded-2xl border border-white/10 bg-[#1A2D42] p-5">
                     <p className="mb-4 text-xs font-bold tracking-widest text-slate-400">
                       BOOKING DETAILS
                     </p>
-
                     <div className="space-y-4">
                       <div className="flex justify-between gap-4 text-sm">
                         <span className="text-slate-400">Citizen</span>
@@ -1350,7 +1334,6 @@ function HomePage() {
                     </div>
                   </div>
 
-                  {/* LIVE UPDATE FOOTER */}
                   <div className="flex items-center gap-3 border-t border-white/10 bg-[#20B99A]/5 px-6 py-4">
                     <Activity className="text-[#20B99A]" size={19} />
                     <p className="text-xs text-slate-400">
@@ -1404,7 +1387,6 @@ function HomePage() {
                 },
               ].map((item) => {
                 const Icon = item.icon;
-
                 return (
                   <div
                     key={item.title}
@@ -1436,7 +1418,6 @@ function HomePage() {
                   QFLOW<span className="text-[#20B99A]">.</span>
                 </span>
               </div>
-
               <p className="mt-5 max-w-sm text-sm leading-7 text-slate-400">
                 Making public services more accessible, transparent and
                 efficient.
@@ -1473,7 +1454,62 @@ function HomePage() {
 }
 
 function App() {
+  const [loginRole, setLoginRole] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [loginLoading, setLoginLoading] = useState(false);
+
   const currentPath = window.location.pathname;
+
+  const openLogin = (role) => {
+    setLoginRole(role);
+    setLoginError("");
+    setUsername("");
+    setPassword("");
+  };
+
+  const handleLogin = async (event) => {
+    event.preventDefault();
+
+    if (!loginRole) {
+      setLoginError("Please select a login role.");
+      return;
+    }
+
+    try {
+      setLoginLoading(true);
+      setLoginError("");
+
+      const response = await fetch(`${API_BASE}/auth/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          username: username.trim(),
+          password,
+          role: loginRole,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success || !data.token) {
+        throw new Error(data.message || "Login failed. Please try again.");
+      }
+
+      localStorage.setItem("qflowToken", data.token);
+      localStorage.setItem("qflowRole", data.role);
+      localStorage.setItem("qflowUsername", data.username);
+
+      window.location.href = data.role === "admin" ? "/admin" : "/staff";
+    } catch (error) {
+      setLoginError(error.message || "Unable to login. Please try again.");
+    } finally {
+      setLoginLoading(false);
+    }
+  };
 
   if (currentPath === "/staff") {
     return <StaffDashboard />;
@@ -1483,7 +1519,116 @@ function App() {
     return <AdminDashboard />;
   }
 
-  return <HomePage />;
+  return (
+    <>
+      <HomePage onOpenLogin={openLogin} />
+
+      {/* LOGIN MODAL */}
+      <AnimatePresence>
+        {loginRole && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
+            onClick={(event) => {
+              if (event.target === event.currentTarget && !loginLoading) {
+                setLoginRole("");
+              }
+            }}
+          >
+            <motion.form
+              initial={{ opacity: 0, y: 25, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 25, scale: 0.96 }}
+              transition={{ duration: 0.25 }}
+              onSubmit={handleLogin}
+              className="w-full max-w-md rounded-3xl border border-slate-100 bg-white p-7 shadow-2xl"
+            >
+              <div className="mb-6 flex items-center justify-between">
+                <div>
+                  <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-[#E8F7F3] text-[#159C83]">
+                    <ShieldCheck size={25} />
+                  </div>
+                  <h2 className="text-2xl font-black text-slate-900">
+                    {loginRole === "staff" ? "Staff Login" : "Admin Login"}
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Sign in to your QFLOW account
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setLoginRole("")}
+                  disabled={loginLoading}
+                  aria-label="Close login"
+                  className="rounded-lg px-3 py-2 text-slate-500 transition hover:bg-slate-100 disabled:opacity-50"
+                >
+                  <X size={22} />
+                </button>
+              </div>
+
+              <label
+                htmlFor="loginUsername"
+                className="mb-2 block text-sm font-semibold text-slate-700"
+              >
+                Username
+              </label>
+              <input
+                id="loginUsername"
+                required
+                autoComplete="username"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                placeholder="Enter username"
+                className="mb-4 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-[#20B99A] focus:ring-2 focus:ring-[#20B99A]/10"
+              />
+
+              <label
+                htmlFor="loginPassword"
+                className="mb-2 block text-sm font-semibold text-slate-700"
+              >
+                Password
+              </label>
+              <input
+                id="loginPassword"
+                required
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Enter password"
+                className="mb-4 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-[#20B99A] focus:ring-2 focus:ring-[#20B99A]/10"
+              />
+
+              {loginError && (
+                <p
+                  role="alert"
+                  className="mb-4 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-600"
+                >
+                  {loginError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={loginLoading}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#159C83] py-3.5 font-bold text-white transition hover:bg-[#117D6B] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {loginLoading ? "Signing in..." : "Login"}
+                {!loginLoading && <ArrowRight size={18} />}
+              </button>
+
+              <p className="mt-5 text-center text-xs text-slate-400">
+                QFLOW · Secure staff and administration portal
+              </p>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  );
 }
 
 export default App;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { motion } from "motion/react";
 import {
   LayoutDashboard,
@@ -18,9 +18,17 @@ import {
   X,
   Pause,
   PlayCircle,
+  LogOut,
 } from "lucide-react";
 
-const API_URL = "http://localhost:5000/api/tokens";
+const API_URL = `${(
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api"
+).replace(/\/$/, "")}/tokens`;
+
+const getAuthHeaders = () => ({
+  "Content-Type": "application/json",
+  Authorization: `Bearer ${localStorage.getItem("qflowToken") || ""}`,
+});
 
 export default function StaffDashboard() {
   const [tokens, setTokens] = useState([]);
@@ -32,42 +40,86 @@ export default function StaffDashboard() {
   const [updatingId, setUpdatingId] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [selectedCounter, setSelectedCounter] = useState("Counter 1");
-
-  // Queue state
   const [isQueuePaused, setIsQueuePaused] = useState(false);
   const [queueActionLoading, setQueueActionLoading] = useState(false);
 
+  // Handle expired or invalid login
+  const handleUnauthorized = useCallback(() => {
+    localStorage.removeItem("qflowToken");
+    localStorage.removeItem("qflowRole");
+    localStorage.removeItem("qflowUsername");
+    window.location.replace("/");
+  }, []);
+
   // Fetch queue data
-  const fetchQueue = async () => {
+  const fetchQueue = useCallback(async () => {
+    if (
+      !localStorage.getItem("qflowToken") ||
+      localStorage.getItem("qflowRole") !== "staff"
+    ) {
+      handleUnauthorized();
+      return;
+    }
+
     try {
       setError("");
 
-      const response = await fetch(`${API_URL}/staff/queue`);
+      const response = await fetch(`${API_URL}/staff/queue`, {
+        method: "GET",
+        headers: getAuthHeaders(),
+      });
+
+      if (response.status === 401 || response.status === 403) {
+        handleUnauthorized();
+        return;
+      }
+
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || "Unable to load queue");
+        throw new Error(data.message || "Failed to fetch queue");
       }
 
-      setTokens(data.tokens || []);
-      setIsQueuePaused(data.queueStatus?.isPaused || false);
+      setTokens(data.tokens || data.queue || []);
     } catch (err) {
-      setError(err.message || "Server connection failed");
+      console.error("Queue loading error:", err);
+      setError(err.message || "Unable to load queue");
     } finally {
       setLoading(false);
     }
-  };
+  }, [handleUnauthorized]);
 
-  // Auto refresh every 10 seconds
+  // Check staff login and auto-refresh every 10 seconds
   useEffect(() => {
-    const initialFetch = setTimeout(fetchQueue, 0);
-    const interval = setInterval(fetchQueue, 10000);
+    if (
+      !localStorage.getItem("qflowToken") ||
+      localStorage.getItem("qflowRole") !== "staff"
+    ) {
+      window.location.replace("/");
+      return undefined;
+    }
+
+    const timeoutId = setTimeout(() => {
+      fetchQueue();
+    }, 0);
+
+    const intervalId = setInterval(() => {
+      fetchQueue();
+    }, 10000);
 
     return () => {
-      clearTimeout(initialFetch);
-      clearInterval(interval);
+      clearTimeout(timeoutId);
+      clearInterval(intervalId);
     };
-  }, []);
+  }, [fetchQueue]);
+
+  // Logout
+  const handleLogout = () => {
+    localStorage.removeItem("qflowToken");
+    localStorage.removeItem("qflowRole");
+    localStorage.removeItem("qflowUsername");
+    window.location.replace("/");
+  };
 
   // Pause or resume queue
   const toggleQueue = async () => {
@@ -79,10 +131,13 @@ export default function StaffDashboard() {
 
       const response = await fetch(`${API_URL}/staff/queue/${action}`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: getAuthHeaders(),
       });
+
+      if (response.status === 401 || response.status === 403) {
+        handleUnauthorized();
+        return;
+      }
 
       const data = await response.json();
 
@@ -90,7 +145,7 @@ export default function StaffDashboard() {
         throw new Error(data.message || "Queue action failed");
       }
 
-      setIsQueuePaused(data.queue.isPaused);
+      setIsQueuePaused(data.queue?.isPaused ?? !isQueuePaused);
       await fetchQueue();
     } catch (err) {
       setError(err.message || "Unable to update queue");
@@ -107,14 +162,17 @@ export default function StaffDashboard() {
 
       const response = await fetch(`${API_URL}/staff/${id}/status`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           status,
           counterNumber,
         }),
       });
+
+      if (response.status === 401 || response.status === 403) {
+        handleUnauthorized();
+        return;
+      }
 
       const data = await response.json();
 
@@ -124,7 +182,7 @@ export default function StaffDashboard() {
 
       await fetchQueue();
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Status update failed");
     } finally {
       setUpdatingId(null);
     }
@@ -146,7 +204,7 @@ export default function StaffDashboard() {
   // Department filter options
   const departments = [
     "All",
-    ...new Set(tokens.map((token) => token.department)),
+    ...new Set(tokens.map((token) => token.department).filter(Boolean)),
   ];
 
   // Search and filter
@@ -288,7 +346,10 @@ export default function StaffDashboard() {
                 <span className="hidden sm:inline">Refresh</span>
               </button>
 
-              <button className="relative rounded-xl border border-slate-200 p-2.5">
+              <button
+                className="relative rounded-xl border border-slate-200 p-2.5"
+                aria-label="Notifications"
+              >
                 <Bell size={18} />
                 <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#20B99A]" />
               </button>
@@ -296,6 +357,15 @@ export default function StaffDashboard() {
               <div className="hidden h-10 w-10 items-center justify-center rounded-full bg-[#DDF5EE] font-bold text-[#138A70] sm:flex">
                 S
               </div>
+
+              <button
+                onClick={handleLogout}
+                title="Logout"
+                className="flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-100"
+              >
+                <LogOut size={17} />
+                <span className="hidden sm:inline">Logout</span>
+              </button>
             </div>
           </header>
 

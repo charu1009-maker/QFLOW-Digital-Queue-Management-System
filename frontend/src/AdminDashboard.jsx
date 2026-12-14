@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { motion } from "motion/react";
 import {
   LayoutDashboard,
@@ -18,12 +18,53 @@ import {
   XCircle,
   Timer,
   Activity,
+  LogOut,
 } from "lucide-react";
 
-const API = "http://localhost:5000/api/admin";
+const API = `${(
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api"
+).replace(/\/$/, "")}/admin`;
+
+const getAuthHeaders = () => ({
+  "Content-Type": "application/json",
+  Authorization: `Bearer ${localStorage.getItem("qflowToken") || ""}`,
+});
+const readResponse = async (response) => {
+  const text = await response.text();
+
+  let parsedData;
+
+  try {
+    parsedData = text ? JSON.parse(text) : {};
+  } catch {
+    throw new Error("Invalid server response. Please check backend.");
+  }
+
+  if (response.status === 401 || response.status === 403) {
+    localStorage.removeItem("qflowToken");
+    localStorage.removeItem("qflowRole");
+    localStorage.removeItem("qflowUsername");
+    window.location.replace("/");
+    throw new Error("Session expired. Please login again.");
+  }
+
+  if (!response.ok) {
+    throw new Error(parsedData.message || parsedData.error || "Request failed");
+  }
+
+  return parsedData;
+};
+const getArray = (data, key) => {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.[key])) return data[key];
+  if (Array.isArray(data?.data)) return data.data;
+  if (Array.isArray(data?.items)) return data.items;
+  return [];
+};
 
 function AdminDashboard() {
   const [activeTab, setActiveTab] = useState("overview");
+
   const [overview, setOverview] = useState({});
   const [departments, setDepartments] = useState([]);
   const [services, setServices] = useState([]);
@@ -33,6 +74,7 @@ function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [reportLoading, setReportLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -45,82 +87,6 @@ function AdminDashboard() {
     assignedStaff: "",
   });
 
-  // LOAD ADMIN DATA
-  const loadData = async () => {
-    try {
-      const [overviewRes, deptRes, serviceRes, counterRes] = await Promise.all([
-        fetch(`${API}/overview`),
-        fetch(`${API}/departments`),
-        fetch(`${API}/services`),
-        fetch(`${API}/counters`),
-      ]);
-
-      if (!overviewRes.ok || !deptRes.ok || !serviceRes.ok || !counterRes.ok) {
-        throw new Error("Unable to load admin data");
-      }
-
-      const [overviewData, deptData, serviceData, counterData] =
-        await Promise.all([
-          overviewRes.json(),
-          deptRes.json(),
-          serviceRes.json(),
-          counterRes.json(),
-        ]);
-
-      setOverview(overviewData);
-      setDepartments(deptData);
-      setServices(serviceData);
-      setCounters(counterData);
-      setError("");
-    } catch (err) {
-      setError(err.message || "Something went wrong");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // LOAD DAILY TOKEN REPORT
-  const loadDailyReport = async () => {
-    try {
-      setReportLoading(true);
-
-      const response = await fetch(`${API}/daily-report`);
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.message || "Unable to load daily report");
-      }
-
-      setDailyReport(data);
-      setError("");
-    } catch (err) {
-      setError(err.message || "Unable to load daily report");
-    } finally {
-      setReportLoading(false);
-    }
-  };
-
-  // INITIAL DATA FETCH
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      loadData();
-    }, 0);
-
-    return () => clearTimeout(timer);
-  }, []);
-
-  // LOAD REPORT WHEN REPORT TAB IS OPENED
-  useEffect(() => {
-    if (activeTab !== "reports") return;
-
-    const timer = setTimeout(() => {
-      loadDailyReport();
-    }, 0);
-
-    return () => clearTimeout(timer);
-  }, [activeTab]);
-
-  // RESET FORM
   const resetForm = () => {
     setForm({
       name: "",
@@ -132,11 +98,101 @@ function AdminDashboard() {
     });
   };
 
-  // SUCCESS MESSAGE
   const showSuccess = (message) => {
     setSuccess(message);
     setTimeout(() => setSuccess(""), 3000);
   };
+
+  // LOAD ADMIN DATA
+  const loadData = useCallback(async () => {
+    try {
+      setError("");
+
+      const endpoints = ["overview", "departments", "services", "counters"];
+
+      const responses = await Promise.all(
+        endpoints.map((endpoint) =>
+          fetch(`${API}/${endpoint}`, {
+            headers: getAuthHeaders(),
+          }),
+        ),
+      );
+
+      const results = await Promise.all(
+        responses.map((response) => readResponse(response)),
+      );
+
+      const [overviewData, deptData, serviceData, counterData] = results;
+
+      setOverview(overviewData.overview || overviewData.data || overviewData);
+
+      setDepartments(getArray(deptData, "departments"));
+      setServices(getArray(serviceData, "services"));
+      setCounters(getArray(counterData, "counters"));
+    } catch (err) {
+      console.error("Admin data loading error:", err);
+      setError(err.message || "Unable to load admin data");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // LOAD DAILY REPORT
+  // LOAD DAILY TOKEN REPORT
+  const loadDailyReport = useCallback(async () => {
+    try {
+      setReportLoading(true);
+
+      const response = await fetch(`${API}/daily-report`, {
+        headers: getAuthHeaders(),
+      });
+
+      if (!response.ok) {
+        throw new Error("Unable to load daily report");
+      }
+
+      const result = await response.json();
+
+      if (!result.success) {
+        throw new Error(result.message || "Unable to load daily report");
+      }
+
+      setDailyReport(result);
+      setError("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setReportLoading(false);
+    }
+  }, []);
+
+  // INITIAL LOAD
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (
+        !localStorage.getItem("qflowToken") ||
+        localStorage.getItem("qflowRole") !== "admin"
+      ) {
+        window.location.replace("/");
+        return;
+      }
+
+      loadData();
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [loadData]);
+
+  // LOAD REPORT WHEN REPORT TAB OPENS
+  useEffect(() => {
+    if (activeTab !== "reports") return;
+
+    const timer = setTimeout(() => {
+      loadDailyReport();
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [activeTab, loadDailyReport]);
 
   // ADD DEPARTMENT / SERVICE / COUNTER
   const handleAdd = async (e) => {
@@ -146,17 +202,17 @@ function AdminDashboard() {
       departments: {
         endpoint: "departments",
         payload: {
-          name: form.name,
-          description: form.description,
+          name: form.name.trim(),
+          description: form.description.trim(),
         },
       },
 
       services: {
         endpoint: "services",
         payload: {
-          name: form.name,
+          name: form.name.trim(),
           department: form.department,
-          description: form.description,
+          description: form.description.trim(),
           dailyTokenLimit: Number(form.dailyTokenLimit),
         },
       },
@@ -164,9 +220,9 @@ function AdminDashboard() {
       counters: {
         endpoint: "counters",
         payload: {
-          counterNumber: form.counterNumber,
+          counterNumber: form.counterNumber.trim(),
           department: form.department,
-          assignedStaff: form.assignedStaff,
+          assignedStaff: form.assignedStaff.trim(),
         },
       },
     };
@@ -175,32 +231,29 @@ function AdminDashboard() {
 
     if (!selectedConfig) return;
 
-    const { endpoint, payload } = selectedConfig;
-
     try {
       setSaving(true);
       setError("");
 
-      const response = await fetch(`${API}/${endpoint}`, {
+      const response = await fetch(`${API}/${selectedConfig.endpoint}`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
+        headers: getAuthHeaders(),
+        body: JSON.stringify(selectedConfig.payload),
       });
 
-      const data = await response.json();
+      const data = await readResponse(response);
 
-      if (!response.ok) {
+      if (data.success === false) {
         throw new Error(data.message || "Unable to add item");
       }
 
       resetForm();
-      showSuccess("Added successfully!");
+      showSuccess(data.message || "Added successfully!");
 
       await loadData();
     } catch (err) {
-      setError(err.message);
+      console.error("Add item error:", err);
+      setError(err.message || "Unable to add item");
     } finally {
       setSaving(false);
     }
@@ -213,25 +266,23 @@ function AdminDashboard() {
 
       const response = await fetch(`${API}/${type}/${item._id}`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           isActive: !item.isActive,
         }),
       });
 
-      const data = await response.json();
+      const data = await readResponse(response);
 
-      if (!response.ok) {
+      if (data.success === false) {
         throw new Error(data.message || "Unable to update status");
       }
 
       showSuccess("Status updated successfully");
-
       await loadData();
     } catch (err) {
-      setError(err.message);
+      console.error("Status update error:", err);
+      setError(err.message || "Unable to update status");
     }
   };
 
@@ -248,23 +299,24 @@ function AdminDashboard() {
 
       const response = await fetch(`${API}/${type}/${item._id}`, {
         method: "DELETE",
+        headers: getAuthHeaders(),
       });
 
-      const data = await response.json();
+      const data = await readResponse(response);
 
-      if (!response.ok) {
+      if (data.success === false) {
         throw new Error(data.message || "Unable to delete item");
       }
 
       showSuccess("Deleted successfully");
-
       await loadData();
     } catch (err) {
-      setError(err.message);
+      console.error("Delete error:", err);
+      setError(err.message || "Unable to delete item");
     }
   };
 
-  // REFRESH ALL DATA
+  // REFRESH
   const handleRefresh = async () => {
     await loadData();
 
@@ -273,33 +325,21 @@ function AdminDashboard() {
     }
   };
 
-  // SIDEBAR NAVIGATION
+  // LOGOUT
+  const handleLogout = () => {
+    localStorage.removeItem("qflowToken");
+    localStorage.removeItem("qflowRole");
+    localStorage.removeItem("qflowUsername");
+    window.location.replace("/");
+  };
+
+  // NAVIGATION
   const navItems = [
-    {
-      id: "overview",
-      label: "Overview",
-      icon: LayoutDashboard,
-    },
-    {
-      id: "reports",
-      label: "Daily Reports",
-      icon: FileBarChart,
-    },
-    {
-      id: "departments",
-      label: "Departments",
-      icon: Building2,
-    },
-    {
-      id: "services",
-      label: "Services",
-      icon: BriefcaseBusiness,
-    },
-    {
-      id: "counters",
-      label: "Counters",
-      icon: Monitor,
-    },
+    { id: "overview", label: "Overview", icon: LayoutDashboard },
+    { id: "reports", label: "Daily Reports", icon: FileBarChart },
+    { id: "departments", label: "Departments", icon: Building2 },
+    { id: "services", label: "Services", icon: BriefcaseBusiness },
+    { id: "counters", label: "Counters", icon: Monitor },
   ];
 
   // OVERVIEW STATISTICS
@@ -334,7 +374,9 @@ function AdminDashboard() {
 
   // ADD FORM
   const renderForm = () => {
-    if (activeTab === "overview" || activeTab === "reports") return null;
+    if (activeTab === "overview" || activeTab === "reports") {
+      return null;
+    }
 
     return (
       <form
@@ -391,7 +433,6 @@ function AdminDashboard() {
                 className="rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-teal-500"
               >
                 <option value="">Select department</option>
-
                 {departments.map((dept) => (
                   <option key={dept._id} value={dept.name}>
                     {dept.name}
@@ -449,7 +490,6 @@ function AdminDashboard() {
                 className="rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-teal-500"
               >
                 <option value="">Select department</option>
-
                 {departments.map((dept) => (
                   <option key={dept._id} value={dept.name}>
                     {dept.name}
@@ -486,12 +526,12 @@ function AdminDashboard() {
 
   // DISPLAY ITEMS
   const renderItems = () => {
-    let items = [];
-    const type = activeTab;
-
-    if (activeTab === "departments") items = departments;
-    if (activeTab === "services") items = services;
-    if (activeTab === "counters") items = counters;
+    const items =
+      activeTab === "departments"
+        ? departments
+        : activeTab === "services"
+          ? services
+          : counters;
 
     if (items.length === 0) {
       return (
@@ -544,7 +584,7 @@ function AdminDashboard() {
 
             <div className="flex gap-2 border-t border-slate-100 pt-4">
               <button
-                onClick={() => handleToggle(type, item)}
+                onClick={() => handleToggle(activeTab, item)}
                 className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
               >
                 <Power size={15} />
@@ -552,7 +592,7 @@ function AdminDashboard() {
               </button>
 
               <button
-                onClick={() => handleDelete(type, item)}
+                onClick={() => handleDelete(activeTab, item)}
                 className="flex items-center justify-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-100"
               >
                 <Trash2 size={15} />
@@ -599,7 +639,7 @@ function AdminDashboard() {
       {
         label: "Waiting",
         value: departmentReports.reduce(
-          (sum, item) => sum + item.waitingTokens,
+          (sum, item) => sum + (item.waitingTokens || 0),
           0,
         ),
         icon: Clock,
@@ -609,7 +649,7 @@ function AdminDashboard() {
       {
         label: "In Progress",
         value: departmentReports.reduce(
-          (sum, item) => sum + item.inProgressTokens,
+          (sum, item) => sum + (item.inProgressTokens || 0),
           0,
         ),
         icon: Activity,
@@ -619,7 +659,7 @@ function AdminDashboard() {
       {
         label: "Completed",
         value: departmentReports.reduce(
-          (sum, item) => sum + item.completedTokens,
+          (sum, item) => sum + (item.completedTokens || 0),
           0,
         ),
         icon: CircleCheck,
@@ -629,7 +669,8 @@ function AdminDashboard() {
       {
         label: "Cancelled / Skipped",
         value: departmentReports.reduce(
-          (sum, item) => sum + item.cancelledTokens + item.skippedTokens,
+          (sum, item) =>
+            sum + (item.cancelledTokens || 0) + (item.skippedTokens || 0),
           0,
         ),
         icon: XCircle,
@@ -640,7 +681,6 @@ function AdminDashboard() {
 
     return (
       <div className="space-y-6">
-        {/* REPORT HEADER */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-sm text-slate-500">
@@ -655,7 +695,7 @@ function AdminDashboard() {
           <button
             onClick={loadDailyReport}
             disabled={reportLoading}
-            className="flex items-center gap-2 rounded-xl bg-[#101D2D] px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:opacity-50"
+            className="flex items-center gap-2 rounded-xl bg-[#101D2D] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
           >
             <RefreshCw
               size={16}
@@ -665,82 +705,57 @@ function AdminDashboard() {
           </button>
         </div>
 
-        {/* MAIN REPORT CARDS */}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="rounded-2xl bg-[#101D2D] p-6 text-white shadow-sm"
-          >
+          <div className="rounded-2xl bg-[#101D2D] p-6 text-white">
             <div className="flex items-center justify-between">
               <p className="text-sm text-slate-300">Total Tokens Today</p>
               <Users className="text-[#20B99A]" size={22} />
             </div>
-
             <h3 className="mt-5 text-4xl font-black">
-              {dailyReport.totalTokensToday}
+              {dailyReport.totalTokensToday ?? 0}
             </h3>
-
             <p className="mt-2 text-xs text-slate-400">
               Across all departments
             </p>
-          </motion.div>
+          </div>
 
-          <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.08 }}
-            className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-          >
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <div className="flex items-center justify-between">
               <p className="text-sm text-slate-500">Daily Limit / Department</p>
               <Timer className="text-teal-600" size={22} />
             </div>
-
             <h3 className="mt-5 text-4xl font-black text-slate-800">
               {dailyLimit}
             </h3>
-
             <p className="mt-2 text-xs text-slate-500">
               Maximum tokens per department
             </p>
-          </motion.div>
+          </div>
 
-          <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.16 }}
-            className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-          >
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <div className="flex items-center justify-between">
               <p className="text-sm text-slate-500">Departments Monitored</p>
               <Building2 className="text-teal-600" size={22} />
             </div>
-
             <h3 className="mt-5 text-4xl font-black text-slate-800">
-              {dailyReport.totalDepartments}
+              {dailyReport.totalDepartments ?? departmentReports.length}
             </h3>
-
             <p className="mt-2 text-xs text-slate-500">Active report entries</p>
-          </motion.div>
+          </div>
         </div>
 
-        {/* STATUS BREAKDOWN */}
         <div>
           <h3 className="mb-4 text-lg font-bold text-slate-800">
             Token Status Breakdown
           </h3>
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {statusCards.map((item, index) => {
+            {statusCards.map((item) => {
               const Icon = item.icon;
 
               return (
-                <motion.div
+                <div
                   key={item.label}
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.06 }}
                   className="rounded-2xl border border-slate-200 bg-white p-5"
                 >
                   <div className="flex items-center justify-between">
@@ -749,45 +764,36 @@ function AdminDashboard() {
                       <Icon size={20} />
                     </div>
                   </div>
-
                   <h3 className="mt-4 text-3xl font-black text-slate-800">
                     {item.value}
                   </h3>
-                </motion.div>
+                </div>
               );
             })}
           </div>
         </div>
 
-        {/* DEPARTMENT USAGE */}
         <div>
-          <div className="mb-4">
-            <h3 className="text-lg font-bold text-slate-800">
-              Department-wise Token Usage
-            </h3>
-            <p className="mt-1 text-sm text-slate-500">
-              Daily capacity utilization for each department.
-            </p>
-          </div>
+          <h3 className="text-lg font-bold text-slate-800">
+            Department-wise Token Usage
+          </h3>
 
           {departmentReports.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">
+            <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">
               No department data available.
             </div>
           ) : (
-            <div className="space-y-4">
-              {departmentReports.map((item, index) => {
-                const percentage = Math.min(
-                  100,
-                  (item.totalTokens / item.dailyLimit) * 100,
-                );
+            <div className="mt-4 space-y-4">
+              {departmentReports.map((item) => {
+                const limit = item.dailyLimit || dailyLimit;
+                const percentage =
+                  limit > 0
+                    ? Math.min(100, ((item.totalTokens || 0) / limit) * 100)
+                    : 0;
 
                 return (
-                  <motion.div
+                  <div
                     key={item.department}
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.06 }}
                     className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -796,32 +802,21 @@ function AdminDashboard() {
                           {item.department}
                         </h4>
                         <p className="mt-1 text-xs text-slate-500">
-                          {item.totalTokens} of {item.dailyLimit} tokens
-                          generated
+                          {item.totalTokens || 0} of {limit} tokens generated
                         </p>
                       </div>
 
-                      <span
-                        className={`rounded-full px-3 py-1.5 text-xs font-bold ${
-                          item.limitReached
-                            ? "bg-red-50 text-red-700"
-                            : "bg-emerald-50 text-emerald-700"
-                        }`}
-                      >
+                      <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700">
                         {item.limitReached
                           ? "LIMIT REACHED"
-                          : `${item.remainingTokens} REMAINING`}
+                          : `${item.remainingTokens ?? 0} REMAINING`}
                       </span>
                     </div>
 
                     <div className="mt-5 h-3 overflow-hidden rounded-full bg-slate-100">
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${percentage}%` }}
-                        transition={{ duration: 0.8 }}
-                        className={`h-full rounded-full ${
-                          item.limitReached ? "bg-red-500" : "bg-[#20B99A]"
-                        }`}
+                      <div
+                        style={{ width: `${percentage}%` }}
+                        className="h-full rounded-full bg-[#20B99A]"
                       />
                     </div>
 
@@ -837,12 +832,12 @@ function AdminDashboard() {
                         <div key={label} className="rounded-xl bg-slate-50 p-3">
                           <p className="text-xs text-slate-500">{label}</p>
                           <p className="mt-1 text-xl font-bold text-slate-800">
-                            {value}
+                            {value ?? 0}
                           </p>
                         </div>
                       ))}
                     </div>
-                  </motion.div>
+                  </div>
                 );
               })}
             </div>
@@ -850,8 +845,7 @@ function AdminDashboard() {
         </div>
 
         <p className="text-center text-xs text-slate-400">
-          Daily usage is calculated using India Standard Time (IST). The
-          reporting period resets at midnight.
+          Daily usage is calculated using India Standard Time (IST).
         </p>
       </div>
     );
@@ -865,7 +859,6 @@ function AdminDashboard() {
           <h1 className="text-3xl font-black tracking-tight">
             Q<span className="text-[#20B99A]">FLOW</span>
           </h1>
-
           <p className="mt-1 text-xs tracking-[3px] text-slate-400">
             ADMIN CONTROL
           </p>
@@ -901,12 +894,19 @@ function AdminDashboard() {
             <div className="rounded-lg bg-[#20B99A] p-2 text-[#101D2D]">
               <Building2 size={20} />
             </div>
-
             <div>
               <p className="text-sm font-semibold">Administrator</p>
               <p className="text-xs text-slate-400">QFLOW Management</p>
             </div>
           </div>
+
+          <button
+            onClick={handleLogout}
+            className="mt-4 flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-slate-300 hover:bg-white/10 hover:text-white"
+          >
+            <LogOut size={18} />
+            Logout
+          </button>
         </div>
       </aside>
 
@@ -929,9 +929,10 @@ function AdminDashboard() {
 
           <button
             onClick={handleRefresh}
-            className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50"
+            disabled={loading}
+            className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50"
           >
-            <RefreshCw size={16} />
+            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
             <span className="hidden sm:inline">Refresh</span>
           </button>
         </header>
@@ -959,7 +960,6 @@ function AdminDashboard() {
               <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h3 className="text-lg font-bold">System Overview</h3>
-
                   <p className="mt-1 text-sm text-slate-500">
                     Monitor your government office queue activity.
                   </p>
@@ -994,12 +994,10 @@ function AdminDashboard() {
                         <p className="text-sm font-medium text-slate-500">
                           {stat.label}
                         </p>
-
                         <div className="rounded-xl bg-teal-50 p-3 text-teal-600">
                           <Icon size={20} />
                         </div>
                       </div>
-
                       <h3 className="mt-5 text-3xl font-black">{stat.value}</h3>
                     </motion.div>
                   );
@@ -1010,17 +1008,17 @@ function AdminDashboard() {
                 {[
                   {
                     label: "Departments",
-                    value: overview.departments ?? 0,
+                    value: overview.departments ?? departments.length,
                     icon: Building2,
                   },
                   {
                     label: "Services",
-                    value: overview.services ?? 0,
+                    value: overview.services ?? services.length,
                     icon: BriefcaseBusiness,
                   },
                   {
                     label: "Counters",
-                    value: overview.counters ?? 0,
+                    value: overview.counters ?? counters.length,
                     icon: Monitor,
                   },
                 ].map((item) => {
@@ -1034,7 +1032,6 @@ function AdminDashboard() {
                       <div className="rounded-xl bg-[#101D2D] p-3 text-[#20B99A]">
                         <Icon size={22} />
                       </div>
-
                       <div>
                         <p className="text-sm text-slate-500">{item.label}</p>
                         <p className="text-2xl font-bold">{item.value}</p>
@@ -1046,19 +1043,15 @@ function AdminDashboard() {
 
               <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
                 <h3 className="mb-4 font-bold">Queue Summary</h3>
-
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <p className="text-sm text-slate-500">Cancelled Tokens</p>
-
                     <p className="mt-1 text-2xl font-bold">
                       {overview.cancelledTokens ?? 0}
                     </p>
                   </div>
-
                   <div>
                     <p className="text-sm text-slate-500">Queue Status</p>
-
                     <p className="mt-1 text-lg font-bold">
                       {overview.isQueuePaused ? "Paused" : "Active"}
                     </p>
@@ -1072,7 +1065,6 @@ function AdminDashboard() {
             <>
               <div className="mb-6">
                 <h3 className="text-lg font-bold">{sectionTitle[activeTab]}</h3>
-
                 <p className="mt-1 text-sm text-slate-500">
                   Create and manage your {activeTab}.
                 </p>
