@@ -21,10 +21,11 @@ import {
   LogOut,
 } from "lucide-react";
 
-const API = `${(
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api"
-).replace(/\/$/, "")}/admin`;
+const API_BASE = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
 
+const API = `${API_BASE.endsWith("/api") ? API_BASE : `${API_BASE}/api`}/admin`;
 const getAuthHeaders = () => ({
   "Content-Type": "application/json",
   Authorization: `Bearer ${localStorage.getItem("qflowToken") || ""}`,

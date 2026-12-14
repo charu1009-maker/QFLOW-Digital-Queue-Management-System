@@ -28,8 +28,10 @@ import {
 } from "lucide-react";
 
 const API_BASE = (
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api"
-).replace(/\/$/, "");
+  import.meta.env.VITE_API_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
+
+const API_URL = API_BASE.endsWith("/api") ? API_BASE : `${API_BASE}/api`;
 
 const services = [
   {
@@ -138,8 +140,8 @@ function HomePage({ onOpenLogin }) {
         setCatalogError("");
 
         const [departmentResponse, serviceResponse] = await Promise.all([
-          fetch(`${API_BASE}/admin/departments`),
-          fetch(`${API_BASE}/admin/services`),
+          fetch(`${API_URL}/admin/departments`),
+          fetch(`${API_URL}/admin/services`),
         ]);
 
         if (!departmentResponse.ok || !serviceResponse.ok) {
@@ -1481,7 +1483,7 @@ function App() {
       setLoginLoading(true);
       setLoginError("");
 
-      const response = await fetch(`${API_BASE}/auth/login`, {
+      const response = await fetch(`${API_URL}/auth/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
