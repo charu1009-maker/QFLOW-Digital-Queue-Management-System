@@ -3,28 +3,14 @@ const cors = require("cors");
 require("dotenv").config();
 
 const connectDB = require("./config/db");
-
 const tokenRoutes = require("./routes/tokenRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 
 const app = express();
 
-// CORS must come before all API routes
-app.use(
-  cors({
-    origin: "http://localhost:5173",
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-  }),
-);
-
+app.use(cors({ origin: true }));
 app.use(express.json());
 
-// API Routes
-app.use("/api/tokens", tokenRoutes);
-app.use("/api/admin", adminRoutes);
-
-// Root route
 app.get("/", (req, res) => {
   res.json({
     message: "QFLOW Backend API is running successfully!",
@@ -32,18 +18,31 @@ app.get("/", (req, res) => {
   });
 });
 
-const PORT = process.env.PORT || 5000;
+// Connect database before handling API requests
+app.use(async (req, res, next) => {
+  if (!req.path.startsWith("/api/")) return next();
 
-const startServer = async () => {
   try {
     await connectDB();
-
-    app.listen(PORT, "0.0.0.0", () => {
-      console.log(`QFLOW server running on port ${PORT}`);
-    });
+    next();
   } catch (error) {
-    console.error("Server startup failed:", error);
+    console.error("Database connection failed:", error.message);
+    res.status(500).json({
+      success: false,
+      message: "Database connection failed",
+    });
   }
-};
+});
 
-startServer();
+app.use("/api/tokens", tokenRoutes);
+app.use("/api/admin", adminRoutes);
+
+if (require.main === module) {
+  const PORT = process.env.PORT || 5000;
+
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`QFLOW server running on port ${PORT}`);
+  });
+}
+
+module.exports = app;
