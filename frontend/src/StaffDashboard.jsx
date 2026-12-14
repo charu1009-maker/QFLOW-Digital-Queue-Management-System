@@ -21,9 +21,13 @@ import {
   LogOut,
 } from "lucide-react";
 
-const API_URL = `${(
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api"
-).replace(/\/$/, "")}/tokens`;
+const API_BASE = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
+
+const API_URL = `${
+  API_BASE.endsWith("/api") ? API_BASE : `${API_BASE}/api`
+}/tokens`;
 
 const getAuthHeaders = () => ({
   "Content-Type": "application/json",
